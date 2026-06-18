@@ -14,9 +14,8 @@ spring:
       mode: never
 
 booking:
-  hold-duration-minutes: 10
   hold-expiry-sweep-ms: 300000
-  reminder-hours-before-show: 24
+  booking-notifier-sweep-ms: 3600_000
 
 logging:
   level:

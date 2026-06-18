@@ -115,6 +115,8 @@ class BookingServiceIntegrationTest {
         );
         Booking confirmationPendingBooking = bookingService.getBooking(heldBooking.getBookingID());
         assertThat(confirmationPendingBooking.getStatus()).isEqualTo(BookingStatus.PAYMENT_COMPLETED);
+        assertThat(confirmationPendingBooking.getDiscountCode()).isNotNull();
+        assertThat(confirmationPendingBooking.getDiscountCode().getCode()).isEqualTo(catalog.discountCode().getCode());
 
         Booking confirmedBooking = bookingService.confirmBooking(
                 heldBooking.getBookingID()

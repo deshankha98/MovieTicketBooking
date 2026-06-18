@@ -38,7 +38,6 @@ com/movieticketbooking/domain/enums/Role.class
 com/movieticketbooking/exception/ErrorCode.class
 com/movieticketbooking/service/IDGeneratorService.class
 com/movieticketbooking/service/AdminCatalogService.class
-com/movieticketbooking/exception/HoldExpiredException.class
 com/movieticketbooking/domain/entity/StoredExpiryByTimeRefundPolicy$StoredExpiryByTimeRefundPolicyBuilder.class
 com/movieticketbooking/dto/response/DtoMapper$BookingResponse.class
 com/movieticketbooking/domain/entity/StoredCity$StoredCityBuilder.class
@@ -48,7 +47,6 @@ com/movieticketbooking/domain/entity/StoredSeat.class
 com/movieticketbooking/domain/model/Payment.class
 com/movieticketbooking/domain/entity/StoredRefundPolicy$StoredRefundPolicyBuilder.class
 com/movieticketbooking/domain/model/City.class
-com/movieticketbooking/dto/request/ConfirmBookingRequest.class
 com/movieticketbooking/domain/model/PricingTier$PricingTierBuilder.class
 com/movieticketbooking/domain/model/BookingSeat$BookingSeatBuilder.class
 com/movieticketbooking/dto/request/CreateDiscountCodeRequest.class

@@ -69,6 +69,7 @@ public final class DtoMapper {
     public static BookingResponse toBookingResponse(Booking booking) {
         var show = booking.getShow();
         var theater = show != null ? show.getTheater() : null;
+        var discountCode = booking.getDiscountCode();
         return BookingResponse.builder()
                 .bookingID(booking.getBookingID())
                 .showID(show != null ? show.getShowID() : null)
@@ -77,6 +78,7 @@ public final class DtoMapper {
                 .theaterName(theater != null ? theater.getName() : null)
                 .status(booking.getStatus())
                 .totalAmount(booking.getTotalAmount())
+                .discountCode(discountCode != null ? discountCode.getCode() : null)
                 .holdExpiresAt(booking.getHoldExpiresAt())
                 .createdAt(booking.getCreatedAt())
                 .cancelledAt(booking.getCancelledAt())
@@ -163,6 +165,7 @@ public final class DtoMapper {
         private String theaterName;
         private BookingStatus status;
         private BigDecimal totalAmount;
+        private String discountCode;
         private LocalDateTime holdExpiresAt;
         private LocalDateTime createdAt;
         private LocalDateTime cancelledAt;

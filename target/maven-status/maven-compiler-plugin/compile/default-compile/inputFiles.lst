@@ -7,7 +7,6 @@
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/service/AdminCatalogService.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/enums/BookingStatus.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/exception/ErrorCode.java
-/Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/exception/HoldExpiredException.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/controller/BookingController.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/dto/request/UpdateSeatRequest.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/model/Theater.java
@@ -18,7 +17,6 @@
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/entity/StoredRefundPolicy.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/dto/request/CreateTheaterRequest.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/model/SeatLayout.java
-/Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/exception/ResourceNotFoundException.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/CityRepository.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/dto/request/CreateRefundPolicyRequest.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/ShowSeatRepository.java
@@ -32,6 +30,7 @@
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/dto/request/CreateShowRequest.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/SeatRepository.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/TheaterRepository.java
+/Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/dto/request/BookingPayRequest.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/SeatLayoutRepository.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/model/RefundPolicy.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/service/IDGeneratorService.java
@@ -54,7 +53,6 @@
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/exception/ApiErrorResponse.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/enums/DiscountType.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/event/BookingReminderEvent.java
-/Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/exception/InvalidDiscountCodeException.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/exception/GlobalExceptionHandler.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/DiscountCodeRepository.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/scheduler/Scheduler.java
@@ -73,7 +71,6 @@
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/config/DataInitializer.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/entity/StoredDiscountCode.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/ShowRepository.java
-/Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/exception/BookingValidationException.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/RefundPolicyRepository.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/enums/Role.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/config/AsyncConfig.java
@@ -85,6 +82,5 @@
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/dto/request/CreatePricingTierRequest.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/service/CurrentUserService.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/repository/UserRepository.java
-/Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/dto/request/ConfirmBookingRequest.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/domain/entity/StoredShowSeat.java
 /Users/shankhajyoti.de/IdeaProjects/MovieTicketBooking/src/main/java/com/movieticketbooking/MovieTicketBookingApplication.java

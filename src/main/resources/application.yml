@@ -1,0 +1,38 @@
+spring:
+  profiles:
+    active: default
+  application:
+    name: movie-ticket-booking
+  datasource:
+    url: jdbc:h2:mem:moviedb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+    defer-datasource-initialization: true
+  sql:
+    init:
+      mode: always
+
+server:
+  port: 8080
+
+booking:
+  hold-duration-minutes: 10
+  hold-expiry-sweep-ms: 30000
+  reminder-hours-before-show: 24
+
+logging:
+  level:
+    com.movieticketbooking: INFO
+    org.springframework.security: WARN

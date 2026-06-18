@@ -1,3 +1,25 @@
 # Default ignored files
 /shelf/
 /workspace.xml
+# --- Maven Build Artifacts ---
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+build.log
+pom.xml.castor
+*.jar
+*.war
+*.ear
+*.nar
+
+# --- IDE Settings ---
+# IntelliJ IDEA
+.idea/
+*.iws
+*.iml
+*.ipr
+out/

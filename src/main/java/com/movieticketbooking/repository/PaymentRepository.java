@@ -1,7 +1,11 @@
 package com.movieticketbooking.repository;
 
-import com.movieticketbooking.domain.entity.Payment;
+import com.movieticketbooking.domain.entity.StoredPayment;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface PaymentRepository extends JpaRepository<Payment, Long> {
+import java.util.Optional;
+
+public interface PaymentRepository extends JpaRepository<StoredPayment, String> {
+
+    Optional<StoredPayment> findByBooking_BookingID(String bookingID);
 }

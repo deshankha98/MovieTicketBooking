@@ -13,13 +13,13 @@ public class NotificationListener {
     @EventListener
     public void onBookingConfirmed(BookingConfirmedEvent event) {
         log.info("Sending booking confirmation email to {} for booking {} - movie: {}",
-                event.getUserEmail(), event.getBookingId(), event.getMovieTitle());
+                event.getUserEmail(), event.getBookingID(), event.getMovieTitle());
     }
 
     @Async("notificationExecutor")
     @EventListener
     public void onBookingReminder(BookingReminderEvent event) {
         log.info("Sending show reminder to {} for booking {} - movie: {} at {}",
-                event.getUserEmail(), event.getBookingId(), event.getMovieTitle(), event.getShowStartTime());
+                event.getUserEmail(), event.getBookingID(), event.getMovieTitle(), event.getShowStartTime());
     }
 }

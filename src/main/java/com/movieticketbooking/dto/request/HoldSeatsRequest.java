@@ -12,8 +12,8 @@ import java.util.List;
 public class HoldSeatsRequest {
 
     @NotNull
-    private Long showId;
+    private String showID;
 
     @NotEmpty
-    private List<Long> showSeatIds;
+    private List<String> showSeatIDs;
 }

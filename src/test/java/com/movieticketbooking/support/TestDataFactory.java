@@ -1,19 +1,23 @@
 package com.movieticketbooking.support;
 
-import com.movieticketbooking.domain.entity.City;
-import com.movieticketbooking.domain.entity.DiscountCode;
-import com.movieticketbooking.domain.entity.PricingTier;
-import com.movieticketbooking.domain.entity.RefundPolicy;
-import com.movieticketbooking.domain.entity.Seat;
-import com.movieticketbooking.domain.entity.SeatLayout;
-import com.movieticketbooking.domain.entity.Show;
-import com.movieticketbooking.domain.entity.ShowSeat;
-import com.movieticketbooking.domain.entity.Theater;
-import com.movieticketbooking.domain.entity.User;
+import com.movieticketbooking.converter.ModelConverter;
+import com.movieticketbooking.domain.entity.StoredShow;
+import com.movieticketbooking.domain.entity.StoredShowSeat;
 import com.movieticketbooking.domain.enums.DiscountType;
 import com.movieticketbooking.domain.enums.Role;
 import com.movieticketbooking.domain.enums.SeatTier;
 import com.movieticketbooking.domain.enums.ShowSeatStatus;
+import com.movieticketbooking.domain.model.City;
+import com.movieticketbooking.domain.model.DiscountCode;
+import com.movieticketbooking.domain.model.PricingTier;
+import com.movieticketbooking.domain.enums.RefundType;
+import com.movieticketbooking.domain.model.ExpiryByTimeRefundPolicy;
+import com.movieticketbooking.domain.model.Seat;
+import com.movieticketbooking.domain.model.SeatLayout;
+import com.movieticketbooking.domain.model.Show;
+import com.movieticketbooking.domain.model.ShowSeat;
+import com.movieticketbooking.domain.model.Theater;
+import com.movieticketbooking.domain.model.User;
 import com.movieticketbooking.repository.CityRepository;
 import com.movieticketbooking.repository.DiscountCodeRepository;
 import com.movieticketbooking.repository.PricingTierRepository;
@@ -38,14 +42,20 @@ public final class TestDataFactory {
     private TestDataFactory() {
     }
 
+    private static String newId() {
+        return UUID.randomUUID().toString();
+    }
+
     public static User createUser(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                                  String username, Role role) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword(passwordEncoder.encode(username));
-        user.setEmail(username + "@test.com");
-        user.setRole(role);
-        return userRepository.save(user);
+                                  ModelConverter modelConverter, String username, Role role) {
+        User user = User.builder()
+                .userID(newId())
+                .username(username)
+                .password(passwordEncoder.encode(username))
+                .email(username + "@test.com")
+                .role(role)
+                .build();
+        return modelConverter.toModel(userRepository.save(modelConverter.toStored(user)));
     }
 
     public static TestCatalog seedCatalog(CityRepository cityRepository,
@@ -56,85 +66,128 @@ public final class TestDataFactory {
                                           ShowSeatRepository showSeatRepository,
                                           PricingTierRepository pricingTierRepository,
                                           RefundPolicyRepository refundPolicyRepository,
-                                          DiscountCodeRepository discountCodeRepository) {
-        City city = new City();
-        city.setName("Test City " + UUID.randomUUID());
-        cityRepository.save(city);
+                                          DiscountCodeRepository discountCodeRepository,
+                                          ModelConverter modelConverter) {
+        City city = City.builder()
+                .cityID(newId())
+                .name("Test City " + UUID.randomUUID())
+                .build();
+        city = modelConverter.toModel(cityRepository.save(modelConverter.toStored(city)));
 
-        Theater theater = new Theater();
-        theater.setCity(city);
-        theater.setName("Test Theater");
-        theaterRepository.save(theater);
+        Theater theater = Theater.builder()
+                .theaterID(newId())
+                .city(city)
+                .name("Test Theater")
+                .build();
+        theater = Theater.builder()
+                .theaterID(theaterRepository.save(modelConverter.toStored(theater)).getTheaterID())
+                .city(city)
+                .name(theater.getName())
+                .build();
 
-        SeatLayout layout = new SeatLayout();
-        layout.setTheater(theater);
-        layout.setName("Main");
-        layout.setTotalRows(3);
-        layout.setSeatsPerRow(4);
-        seatLayoutRepository.save(layout);
+        SeatLayout layout = SeatLayout.builder()
+                .seatLayoutID(newId())
+                .theater(theater)
+                .name("Main")
+                .totalRows(3)
+                .seatsPerRow(4)
+                .build();
+        String layoutID = seatLayoutRepository.save(modelConverter.toStored(layout)).getSeatLayoutID();
+        layout = SeatLayout.builder()
+                .seatLayoutID(layoutID)
+                .theater(theater)
+                .name(layout.getName())
+                .totalRows(layout.getTotalRows())
+                .seatsPerRow(layout.getSeatsPerRow())
+                .build();
 
         List<Seat> seats = new ArrayList<>();
+        SeatLayout finalLayout = layout;
         IntStream.range(0, 3).forEach(rowIndex -> {
             char rowLabel = (char) ('A' + rowIndex);
-            IntStream.rangeClosed(1, 4).forEach(seatNumber -> {
-                Seat seat = new Seat();
-                seat.setSeatLayout(layout);
-                seat.setRowLabel(String.valueOf(rowLabel));
-                seat.setSeatNumber(seatNumber);
-                seat.setTier(seatNumber > 2 ? SeatTier.PREMIUM : SeatTier.REGULAR);
-                seats.add(seat);
-            });
+            IntStream.rangeClosed(1, 4).forEach(seatNumber -> seats.add(Seat.builder()
+                    .seatID(newId())
+                    .seatLayout(finalLayout)
+                    .rowLabel(String.valueOf(rowLabel))
+                    .seatNumber(seatNumber)
+                    .tier(seatNumber > 2 ? SeatTier.PREMIUM : SeatTier.REGULAR)
+                    .build()));
         });
-        seatRepository.saveAll(seats);
+        List<Seat> savedSeats = seatRepository.saveAll(seats.stream().map(modelConverter::toStored).toList()).stream()
+                .map(modelConverter::toModel)
+                .toList();
 
-        PricingTier regular = new PricingTier();
-        regular.setTheater(theater);
-        regular.setTier(SeatTier.REGULAR);
-        regular.setMarkupPercent(BigDecimal.ZERO);
-        regular.setWeekendMultiplier(new BigDecimal("1.25"));
-        pricingTierRepository.save(regular);
+        PricingTier regularTier = PricingTier.builder()
+                .pricingTierID(newId())
+                .theater(theater)
+                .tier(SeatTier.REGULAR)
+                .markupPercent(BigDecimal.ZERO)
+                .weekendMultiplier(new BigDecimal("1.25"))
+                .build();
+        pricingTierRepository.save(modelConverter.toStored(regularTier));
 
-        PricingTier premium = new PricingTier();
-        premium.setTheater(theater);
-        premium.setTier(SeatTier.PREMIUM);
-        premium.setMarkupPercent(new BigDecimal("20.00"));
-        premium.setWeekendMultiplier(new BigDecimal("1.25"));
-        pricingTierRepository.save(premium);
+        PricingTier premiumTier = PricingTier.builder()
+                .pricingTierID(newId())
+                .theater(theater)
+                .tier(SeatTier.PREMIUM)
+                .markupPercent(new BigDecimal("20.00"))
+                .weekendMultiplier(new BigDecimal("1.25"))
+                .build();
+        pricingTierRepository.save(modelConverter.toStored(premiumTier));
 
-        Show show = new Show();
-        show.setTheater(theater);
-        show.setMovieTitle("Test Movie");
-        show.setStartTime(LocalDateTime.now().plusDays(3));
-        show.setBasePrice(new BigDecimal("100.00"));
-        showRepository.save(show);
+        Show show = Show.builder()
+                .showID(newId())
+                .theater(theater)
+                .movieTitle("Test Movie")
+                .startTime(LocalDateTime.now().plusDays(3))
+                .basePrice(new BigDecimal("100.00"))
+                .build();
+        String showID = showRepository.save(modelConverter.toStored(show)).getShowID();
+        Show savedShow = Show.builder()
+                .showID(showID)
+                .theater(theater)
+                .movieTitle(show.getMovieTitle())
+                .startTime(show.getStartTime())
+                .basePrice(show.getBasePrice())
+                .build();
 
-        List<ShowSeat> showSeats = seats.stream().map(seat -> {
-            ShowSeat showSeat = new ShowSeat();
-            showSeat.setShow(show);
-            showSeat.setSeat(seat);
-            showSeat.setStatus(ShowSeatStatus.AVAILABLE);
-            return showSeat;
-        }).toList();
-        showSeatRepository.saveAll(showSeats);
+        StoredShow managedShow = showRepository.getReferenceById(showID);
+        List<StoredShowSeat> storedShowSeats = savedSeats.stream()
+                .map(seat -> StoredShowSeat.builder()
+                        .showSeatID(newId())
+                        .show(managedShow)
+                        .seat(seatRepository.getReferenceById(seat.getSeatID()))
+                        .status(ShowSeatStatus.AVAILABLE)
+                        .build())
+                .toList();
+        showSeatRepository.saveAll(storedShowSeats);
+        ShowSeat firstShowSeat = modelConverter.toModelWithSeat(
+                showSeatRepository.findByShowIdWithSeat(savedShow.getShowID()).get(0));
+        firstShowSeat.setShow(savedShow);
 
-        RefundPolicy policy = new RefundPolicy();
-        policy.setName("Full");
-        policy.setMinHoursBeforeShow(24);
-        policy.setRefundPercent(new BigDecimal("100.00"));
-        policy.setActive(true);
-        refundPolicyRepository.save(policy);
+        ExpiryByTimeRefundPolicy refundPolicy = ExpiryByTimeRefundPolicy.builder()
+                .refundPolicyID(newId())
+                .name("Full")
+                .minHoursBeforeShow(24)
+                .refundPercentage(new BigDecimal("100.00"))
+                .refundType(RefundType.EXPIRY_BY_TIME)
+                .active(true)
+                .build();
+        refundPolicyRepository.save(modelConverter.toStored(refundPolicy));
 
-        DiscountCode discountCode = new DiscountCode();
-        discountCode.setCode("TEST10-" + UUID.randomUUID().toString().substring(0, 8));
-        discountCode.setDiscountType(DiscountType.PERCENTAGE);
-        discountCode.setValue(new BigDecimal("10.00"));
-        discountCode.setValidFrom(LocalDateTime.now().minusDays(1));
-        discountCode.setValidTo(LocalDateTime.now().plusDays(30));
-        discountCode.setMaxUses(10);
-        discountCode.setActive(true);
-        discountCodeRepository.save(discountCode);
+        DiscountCode discountCode = DiscountCode.builder()
+                .discountCodeID(newId())
+                .code("TEST10-" + UUID.randomUUID().toString().substring(0, 8))
+                .discountType(DiscountType.PERCENTAGE)
+                .value(new BigDecimal("10.00"))
+                .validFrom(LocalDateTime.now().minusDays(1))
+                .validTo(LocalDateTime.now().plusDays(30))
+                .maxUses(10)
+                .active(true)
+                .build();
+        discountCode = modelConverter.toModel(discountCodeRepository.save(modelConverter.toStored(discountCode)));
 
-        return new TestCatalog(city, theater, show, showSeats.get(0), discountCode);
+        return new TestCatalog(city, theater, savedShow, firstShowSeat, discountCode);
     }
 
     public record TestCatalog(City city, Theater theater, Show show, ShowSeat firstShowSeat, DiscountCode discountCode) {

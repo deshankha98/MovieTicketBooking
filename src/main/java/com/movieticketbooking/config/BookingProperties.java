@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "booking")
 public class BookingProperties {
 
-    private int holdDurationMinutes = 10;
-    private long holdExpirySweepMs = 30_000L;
+    private int holdDurationMinutes = 0;
+    private int holdDurationSeconds = 4;
     private int reminderHoursBeforeShow = 24;
 }

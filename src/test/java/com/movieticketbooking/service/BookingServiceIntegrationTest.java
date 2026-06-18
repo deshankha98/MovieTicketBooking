@@ -1,11 +1,13 @@
 package com.movieticketbooking.service;
 
-import com.movieticketbooking.domain.entity.Booking;
-import com.movieticketbooking.domain.entity.ShowSeat;
-import com.movieticketbooking.domain.entity.User;
+import com.movieticketbooking.converter.ModelConverter;
 import com.movieticketbooking.domain.enums.BookingStatus;
 import com.movieticketbooking.domain.enums.Role;
 import com.movieticketbooking.domain.enums.ShowSeatStatus;
+import com.movieticketbooking.domain.model.Booking;
+import com.movieticketbooking.domain.model.Payment;
+import com.movieticketbooking.domain.model.ShowSeat;
+import com.movieticketbooking.domain.model.User;
 import com.movieticketbooking.repository.CityRepository;
 import com.movieticketbooking.repository.DiscountCodeRepository;
 import com.movieticketbooking.repository.PricingTierRepository;
@@ -48,6 +50,9 @@ class BookingServiceIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private ModelConverter modelConverter;
+
+    @Autowired
     private CityRepository cityRepository;
 
     @Autowired
@@ -76,11 +81,11 @@ class BookingServiceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        customer = TestDataFactory.createUser(userRepository, passwordEncoder, "customer1", Role.CUSTOMER);
+        customer = TestDataFactory.createUser(userRepository, passwordEncoder, modelConverter, "customer1", Role.CUSTOMER);
         catalog = TestDataFactory.seedCatalog(
                 cityRepository, theaterRepository, seatLayoutRepository, seatRepository,
                 showRepository, showSeatRepository, pricingTierRepository,
-                refundPolicyRepository, discountCodeRepository
+                refundPolicyRepository, discountCodeRepository, modelConverter
         );
 
         SecurityContextHolder.getContext().setAuthentication(
@@ -95,25 +100,35 @@ class BookingServiceIntegrationTest {
     @Test
     void holdConfirmAndCancelBookingFlow() {
         Booking heldBooking = bookingService.holdSeats(
-                catalog.show().getId(),
-                List.of(catalog.firstShowSeat().getId())
+                catalog.show().getShowID(),
+                List.of(catalog.firstShowSeat().getShowSeatID())
         );
 
         assertThat(heldBooking.getStatus()).isEqualTo(BookingStatus.PENDING_PAYMENT);
         assertThat(heldBooking.getHoldExpiresAt()).isNotNull();
 
-        Booking confirmedBooking = bookingService.confirmBooking(
-                heldBooking.getId(),
+        // payment completed
+        Payment payment = bookingService.payForBooking(
+                heldBooking.getBookingID(),
                 catalog.discountCode().getCode(),
                 "CARD"
+        );
+        Booking confirmationPendingBooking = bookingService.getBooking(heldBooking.getBookingID());
+        assertThat(confirmationPendingBooking.getStatus()).isEqualTo(BookingStatus.PAYMENT_COMPLETED);
+
+        Booking confirmedBooking = bookingService.confirmBooking(
+                heldBooking.getBookingID()
         );
 
         assertThat(confirmedBooking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
 
-        ShowSeat bookedSeat = showSeatRepository.findById(catalog.firstShowSeat().getId()).orElseThrow();
+        ShowSeat bookedSeat = bookingService.getShowSeatMap(catalog.show().getShowID()).stream()
+                .filter(seat -> seat.getShowSeatID().equals(catalog.firstShowSeat().getShowSeatID()))
+                .findFirst()
+                .orElseThrow();
         assertThat(bookedSeat.getStatus()).isEqualTo(ShowSeatStatus.BOOKED);
 
-        Booking cancelledBooking = bookingService.cancelBooking(confirmedBooking.getId());
+        Booking cancelledBooking = bookingService.cancelBooking(confirmedBooking.getBookingID());
         assertThat(cancelledBooking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(cancelledBooking.getRefundAmount()).isNotNull();
     }

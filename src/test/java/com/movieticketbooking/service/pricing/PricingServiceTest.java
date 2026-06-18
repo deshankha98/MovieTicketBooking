@@ -1,14 +1,11 @@
 package com.movieticketbooking.service.pricing;
 
-import com.movieticketbooking.domain.entity.DiscountCode;
-import com.movieticketbooking.domain.entity.PricingTier;
-import com.movieticketbooking.domain.entity.Seat;
-import com.movieticketbooking.domain.entity.Show;
-import com.movieticketbooking.domain.entity.Theater;
 import com.movieticketbooking.domain.enums.DiscountType;
 import com.movieticketbooking.domain.enums.SeatTier;
-import com.movieticketbooking.repository.DiscountCodeRepository;
-import com.movieticketbooking.repository.PricingTierRepository;
+import com.movieticketbooking.domain.model.DiscountCode;
+import com.movieticketbooking.domain.model.Seat;
+import com.movieticketbooking.domain.model.Show;
+import com.movieticketbooking.domain.model.Theater;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,24 +13,34 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.movieticketbooking.converter.ModelConverter;
+import com.movieticketbooking.domain.entity.StoredDiscountCode;
+import com.movieticketbooking.domain.entity.StoredPricingTier;
+import com.movieticketbooking.repository.DiscountCodeRepository;
+import com.movieticketbooking.repository.PricingTierRepository;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PricingServiceTest {
 
+    private static final String THEATER_ID = "33333333-3333-3333-3333-333333333333";
+
     @Mock
     private PricingTierRepository pricingTierRepository;
 
     @Mock
     private DiscountCodeRepository discountCodeRepository;
+
+    @Mock
+    private ModelConverter modelConverter;
 
     @InjectMocks
     private PricingService pricingService;
@@ -43,22 +50,22 @@ class PricingServiceTest {
 
     @BeforeEach
     void setUp() {
-        Theater theater = new Theater();
-        theater.setId(1L);
+        Theater theater = Theater.builder().theaterID(THEATER_ID).name("Test").build();
 
-        show = new Show();
-        show.setTheater(theater);
-        show.setBasePrice(new BigDecimal("100.00"));
-        show.setStartTime(LocalDateTime.of(2026, 6, 20, 18, 0));
+        show = Show.builder()
+                .theater(theater)
+                .basePrice(new BigDecimal("100.00"))
+                .startTime(LocalDateTime.of(2026, 6, 20, 18, 0))
+                .build();
 
-        regularSeat = new Seat();
-        regularSeat.setTier(SeatTier.REGULAR);
+        regularSeat = Seat.builder().tier(SeatTier.REGULAR).build();
 
-        PricingTier tier = new PricingTier();
-        tier.setMarkupPercent(BigDecimal.ZERO);
-        tier.setWeekendMultiplier(new BigDecimal("1.25"));
+        StoredPricingTier tier = StoredPricingTier.builder()
+                .markupPercent(BigDecimal.ZERO)
+                .weekendMultiplier(new BigDecimal("1.25"))
+                .build();
 
-        when(pricingTierRepository.findByTheaterIdAndTier(eq(1L), eq(SeatTier.REGULAR)))
+        when(pricingTierRepository.findByTheater_TheaterIDAndTier(eq(THEATER_ID), eq(SeatTier.REGULAR)))
                 .thenReturn(Optional.of(tier));
     }
 
@@ -72,17 +79,30 @@ class PricingServiceTest {
 
     @Test
     void appliesPercentageDiscountCode() {
-        DiscountCode discountCode = new DiscountCode();
-        discountCode.setCode("SAVE10");
-        discountCode.setDiscountType(DiscountType.PERCENTAGE);
-        discountCode.setValue(new BigDecimal("10.00"));
-        discountCode.setValidFrom(LocalDateTime.now().minusDays(1));
-        discountCode.setValidTo(LocalDateTime.now().plusDays(1));
-        discountCode.setMaxUses(5);
-        discountCode.setCurrentUses(0);
-        discountCode.setActive(true);
+        StoredDiscountCode storedDiscountCode = StoredDiscountCode.builder()
+                .code("SAVE10")
+                .discountType(DiscountType.PERCENTAGE)
+                .value(new BigDecimal("10.00"))
+                .validFrom(LocalDateTime.now().minusDays(1))
+                .validTo(LocalDateTime.now().plusDays(1))
+                .maxUses(5)
+                .currentUses(0)
+                .active(true)
+                .build();
 
-        when(discountCodeRepository.findByCodeIgnoreCase("SAVE10")).thenReturn(Optional.of(discountCode));
+        DiscountCode discountCode = DiscountCode.builder()
+                .code("SAVE10")
+                .discountType(DiscountType.PERCENTAGE)
+                .value(new BigDecimal("10.00"))
+                .validFrom(LocalDateTime.now().minusDays(1))
+                .validTo(LocalDateTime.now().plusDays(1))
+                .maxUses(5)
+                .currentUses(0)
+                .active(true)
+                .build();
+
+        when(discountCodeRepository.findByCodeIgnoreCase("SAVE10")).thenReturn(Optional.of(storedDiscountCode));
+        when(modelConverter.toModel(storedDiscountCode)).thenReturn(discountCode);
 
         PricingService.PriceBreakdown breakdown = pricingService.calculatePrice(show, List.of(regularSeat), "SAVE10");
 

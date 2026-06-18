@@ -1,22 +1,22 @@
 package com.movieticketbooking.service;
 
 import com.movieticketbooking.config.BookingProperties;
-import com.movieticketbooking.domain.entity.Booking;
-import com.movieticketbooking.domain.entity.BookingSeat;
-import com.movieticketbooking.domain.entity.DiscountCode;
-import com.movieticketbooking.domain.entity.Payment;
-import com.movieticketbooking.domain.entity.Seat;
-import com.movieticketbooking.domain.entity.Show;
-import com.movieticketbooking.domain.entity.ShowSeat;
-import com.movieticketbooking.domain.entity.User;
+import com.movieticketbooking.converter.ModelConverter;
+import com.movieticketbooking.domain.entity.StoredBooking;
 import com.movieticketbooking.domain.enums.BookingStatus;
 import com.movieticketbooking.domain.enums.PaymentStatus;
 import com.movieticketbooking.domain.enums.ShowSeatStatus;
+import com.movieticketbooking.domain.model.Booking;
+import com.movieticketbooking.domain.model.BookingSeat;
+import com.movieticketbooking.domain.model.DiscountCode;
+import com.movieticketbooking.domain.model.Payment;
+import com.movieticketbooking.domain.model.Seat;
+import com.movieticketbooking.domain.model.Show;
+import com.movieticketbooking.domain.model.ShowSeat;
+import com.movieticketbooking.domain.model.User;
 import com.movieticketbooking.event.BookingConfirmedEvent;
-import com.movieticketbooking.exception.BookingValidationException;
-import com.movieticketbooking.exception.HoldExpiredException;
-import com.movieticketbooking.exception.ResourceNotFoundException;
-import com.movieticketbooking.exception.SeatUnavailableException;
+import com.movieticketbooking.exception.ErrorCode;
+import com.movieticketbooking.exception.MovieTicketManagementException;
 import com.movieticketbooking.repository.BookingRepository;
 import com.movieticketbooking.repository.BookingSeatRepository;
 import com.movieticketbooking.repository.DiscountCodeRepository;
@@ -49,6 +49,8 @@ public class BookingService {
     private final CurrentUserService currentUserService;
     private final BookingProperties bookingProperties;
     private final ApplicationEventPublisher eventPublisher;
+    private final ModelConverter modelConverter;
+    private final IDGeneratorService idGeneratorService;
 
     public BookingService(ShowRepository showRepository,
                           ShowSeatRepository showSeatRepository,
@@ -60,7 +62,9 @@ public class BookingService {
                           RefundService refundService,
                           CurrentUserService currentUserService,
                           BookingProperties bookingProperties,
-                          ApplicationEventPublisher eventPublisher) {
+                          ApplicationEventPublisher eventPublisher,
+                          ModelConverter modelConverter,
+                          IDGeneratorService idGeneratorService) {
         this.showRepository = showRepository;
         this.showSeatRepository = showSeatRepository;
         this.bookingRepository = bookingRepository;
@@ -72,70 +76,86 @@ public class BookingService {
         this.currentUserService = currentUserService;
         this.bookingProperties = bookingProperties;
         this.eventPublisher = eventPublisher;
+        this.modelConverter = modelConverter;
+        this.idGeneratorService = idGeneratorService;
     }
 
     @Transactional(readOnly = true)
-    public List<ShowSeat> getShowSeatMap(Long showId) {
-        validateShowExists(showId);
-        return showSeatRepository.findByShowIdWithSeat(showId);
+    public List<ShowSeat> getShowSeatMap(String showID) {
+        validateShowExists(showID);
+        return modelConverter.toShowSeatModels(showSeatRepository.findByShowIdWithSeat(showID));
     }
 
     @Transactional
-    public Booking holdSeats(Long showId, List<Long> showSeatIds) {
-        if (showSeatIds == null || showSeatIds.isEmpty()) {
-            throw new BookingValidationException("At least one seat must be selected.");
+    public Booking holdSeats(String showID, List<String> showSeatIDs) {
+        if (showSeatIDs == null || showSeatIDs.isEmpty()) {
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR, "At least one seat must be selected.");
         }
 
         User user = currentUserService.getCurrentUser();
-        Show show = validateShowExists(showId);
-        LocalDateTime holdExpiresAt = LocalDateTime.now().plusMinutes(bookingProperties.getHoldDurationMinutes());
+        Show show = validateShowExists(showID);
 
-        List<ShowSeat> showSeats = showSeatRepository.findByShowIdAndIdIn(showId, showSeatIds);
-        if (showSeats.size() != showSeatIds.size()) {
-            throw new ResourceNotFoundException("One or more seats were not found for this show.");
+        List<ShowSeat> showSeats = modelConverter.toShowSeatModels(
+                showSeatRepository.findByShowIdAndIdInWithSeat(showID, showSeatIDs));
+        if (showSeats.size() != showSeatIDs.size()) {
+            throw new MovieTicketManagementException(
+                    ErrorCode.NOT_FOUND, "One or more seats were not found for this show.");
         }
-
-        showSeats.forEach(showSeat -> holdSeat(showSeat, user, holdExpiresAt));
 
         List<Seat> seats = showSeats.stream().map(ShowSeat::getSeat).toList();
         PricingService.PriceBreakdown priceBreakdown = pricingService.calculatePrice(show, seats, null);
+        LocalDateTime holdExpiresAt = LocalDateTime.now().plusMinutes(bookingProperties.getHoldDurationMinutes())
+                .plusSeconds(bookingProperties.getHoldDurationSeconds());
 
-        Booking booking = new Booking();
-        booking.setUser(user);
-        booking.setShow(show);
-        booking.setStatus(BookingStatus.PENDING_PAYMENT);
-        booking.setTotalAmount(priceBreakdown.getTotal());
-        booking.setHoldExpiresAt(holdExpiresAt);
-        booking.setCreatedAt(LocalDateTime.now());
-        Booking savedBooking = bookingRepository.save(booking);
+        String bookingID = idGeneratorService.createID();
+        Booking booking = Booking.builder()
+                .bookingID(bookingID)
+                .user(user)
+                .show(show)
+                .status(BookingStatus.PENDING_PAYMENT)
+                .totalAmount(priceBreakdown.getTotal())
+                .holdExpiresAt(holdExpiresAt)
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        StoredBooking savedBooking = bookingRepository.save(modelConverter.toStored(booking));
+
+        showSeats.forEach(showSeat -> holdSeat(showSeat, savedBooking.getBookingID(), holdExpiresAt));
 
         showSeats.forEach(showSeat -> {
-            BookingSeat bookingSeat = new BookingSeat();
-            bookingSeat.setBooking(savedBooking);
-            bookingSeat.setShowSeat(showSeat);
-            bookingSeatRepository.save(bookingSeat);
+            BookingSeat bookingSeat = BookingSeat.builder()
+                    .booking(Booking.builder().bookingID(savedBooking.getBookingID()).build())
+                    .showSeat(showSeat)
+                    .build();
+            if (bookingSeat.getBookingSeatID() == null || bookingSeat.getBookingSeatID().isBlank()) {
+                bookingSeat.setBookingSeatID(idGeneratorService.createID());
+            }
+            bookingSeatRepository.save(modelConverter.toStored(bookingSeat));
         });
+        bookingSeatRepository.flush();
 
-        log.info("User {} held {} seats for show {}", user.getUsername(), showSeatIds.size(), showId);
-        return bookingRepository.findDetailedById(savedBooking.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found after creation."));
+        log.info("User {} held {} seats for show {}", user.getUsername(), showSeatIDs.size(), showID);
+        return bookingRepository.findDetailedById(savedBooking.getBookingID())
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Booking not found after creation."));
     }
 
     @Transactional
-    public Booking confirmBooking(Long bookingId, String discountCodeValue, String paymentMethod) {
+    public Payment payForBooking(String bookingID, String discountCodeValue, String paymentMethod) {
         User user = currentUserService.getCurrentUser();
-        Booking booking = bookingRepository.findDetailedById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        Booking booking = bookingRepository.findDetailedById(bookingID)
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Booking not found: " + bookingID));
 
         validateBookingOwnership(booking, user);
         validatePendingBooking(booking);
-        validateHoldNotExpired(booking);
 
         List<ShowSeat> heldSeats = booking.getBookingSeats().stream()
                 .map(BookingSeat::getShowSeat)
                 .toList();
-
-        heldSeats.forEach(showSeat -> validateSeatHeldByUser(showSeat, user));
 
         List<Seat> seats = heldSeats.stream().map(ShowSeat::getSeat).toList();
         PricingService.PriceBreakdown priceBreakdown = pricingService.calculatePrice(booking.getShow(), seats, discountCodeValue);
@@ -143,136 +163,190 @@ public class BookingService {
         DiscountCode discountCode = priceBreakdown.getDiscountCodeOptional().orElse(null);
         if (discountCode != null) {
             discountCode.setCurrentUses(discountCode.getCurrentUses() + 1);
-            discountCodeRepository.save(discountCode);
+            discountCodeRepository.save(modelConverter.toStored(discountCode));
             booking.setDiscountCode(discountCode);
         }
 
         booking.setTotalAmount(priceBreakdown.getTotal());
+        booking.setDiscountCode(discountCode);
+        booking.setStatus(BookingStatus.PAYMENT_COMPLETED);
+        booking.setHoldExpiresAt(null);
+        bookingRepository.save(modelConverter.toStored(booking));
+
+        Payment payment = Payment.builder()
+                .paymentID(idGeneratorService.createID())
+                .booking(booking)
+                .amount(priceBreakdown.getTotal())
+                .status(PaymentStatus.SUCCESS)
+                .paymentMethod(paymentMethod)
+                .paidAt(LocalDateTime.now())
+                .build();
+
+        paymentRepository.save(modelConverter.toStored(payment));
+
+        return payment;
+    }
+
+    @Transactional
+    public Booking confirmBooking(String bookingID) {
+        User user = currentUserService.getCurrentUser();
+        Booking booking = bookingRepository.findDetailedById(bookingID)
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Booking not found: " + bookingID));
+
+        validateBookingOwnership(booking, user);
+        validatePaymentCompletedBooking(booking);
+
+        List<ShowSeat> heldSeats = booking.getBookingSeats().stream()
+                .map(BookingSeat::getShowSeat)
+                .toList();
+        try{
+            heldSeats.forEach(showSeat -> validateSeatHeldByBooking(showSeat, booking));
+        }catch(MovieTicketManagementException me) {
+            booking.setStatus(BookingStatus.PENDING_REFUND);
+            // call refund service
+            bookingRepository.save(modelConverter.toStored(booking));
+            return booking;
+        }catch (Exception e) {
+            log.error("Exception occurred while validating booking hold for bookingId: {}", bookingID);
+            throw MovieTicketManagementException.propagate(e);
+        }
         booking.setStatus(BookingStatus.CONFIRMED);
         booking.setHoldExpiresAt(null);
-        bookingRepository.save(booking);
+        bookingRepository.save(modelConverter.toStored(booking));
 
         heldSeats.forEach(this::confirmSeat);
 
-        Payment payment = new Payment();
-        payment.setBooking(booking);
-        payment.setAmount(priceBreakdown.getTotal());
-        payment.setStatus(PaymentStatus.SUCCESS);
-        payment.setPaymentMethod(paymentMethod);
-        payment.setPaidAt(LocalDateTime.now());
-        paymentRepository.save(payment);
-
         eventPublisher.publishEvent(new BookingConfirmedEvent(
                 this,
-                booking.getId(),
+                booking.getBookingID(),
                 user.getEmail(),
                 booking.getShow().getMovieTitle()
         ));
 
-        log.info("Booking {} confirmed for user {}", bookingId, user.getUsername());
-        return bookingRepository.findDetailedById(booking.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found after confirmation."));
+        log.info("Booking {} confirmed for user {}", bookingID, user.getUsername());
+        return bookingRepository.findDetailedById(booking.getBookingID())
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Booking not found after confirmation."));
     }
 
     @Transactional
-    public Booking cancelBooking(Long bookingId) {
+    public Booking cancelBooking(String bookingID) {
         User user = currentUserService.getCurrentUser();
-        Booking booking = bookingRepository.findDetailedById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        Booking booking = bookingRepository.findDetailedById(bookingID)
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Booking not found: " + bookingID));
 
         validateBookingOwnership(booking, user);
 
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
-            throw new BookingValidationException("Only confirmed bookings can be cancelled.");
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR, "Only confirmed bookings can be cancelled.");
         }
 
         BigDecimal refundAmount = refundService.calculateRefundAmount(booking);
         booking.setStatus(BookingStatus.CANCELLED);
         booking.setCancelledAt(LocalDateTime.now());
         booking.setRefundAmount(refundAmount);
-        bookingRepository.save(booking);
+        bookingRepository.save(modelConverter.toStored(booking));
 
         booking.getBookingSeats().stream()
                 .map(BookingSeat::getShowSeat)
                 .forEach(this::releaseSeat);
 
-        log.info("Booking {} cancelled. Refund amount: {}", bookingId, refundAmount);
+        log.info("Booking {} cancelled. Refund amount: {}", bookingID, refundAmount);
         return booking;
     }
 
     @Transactional(readOnly = true)
     public List<Booking> getBookingHistory() {
         User user = currentUserService.getCurrentUser();
-        return bookingRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+        return modelConverter.toBookingModels(
+                bookingRepository.findByUser_UserIDOrderByCreatedAtDesc(user.getUserID()));
     }
 
     @Transactional(readOnly = true)
-    public Booking getBooking(Long bookingId) {
+    public Booking getBooking(String bookingID) {
         User user = currentUserService.getCurrentUser();
-        Booking booking = bookingRepository.findDetailedById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
+        Booking booking = bookingRepository.findDetailedById(bookingID)
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Booking not found: " + bookingID));
         validateBookingOwnership(booking, user);
         return booking;
     }
 
-    private void holdSeat(ShowSeat showSeat, User user, LocalDateTime holdExpiresAt) {
+    private void holdSeat(ShowSeat showSeat, String bookingID, LocalDateTime holdExpiresAt) {
         if (showSeat.getStatus() != ShowSeatStatus.AVAILABLE) {
-            throw new SeatUnavailableException("Seat " + formatSeatLabel(showSeat) + " is not available.");
+            throw new MovieTicketManagementException(
+                    ErrorCode.SEAT_UNAVAILABLE,
+                    "Seat " + formatSeatLabel(showSeat) + " is not available.");
         }
 
         showSeat.setStatus(ShowSeatStatus.HELD);
-        showSeat.setHeldBy(user);
+        showSeat.setHeldByBookingID(bookingID);
         showSeat.setHoldExpiresAt(holdExpiresAt);
-        showSeatRepository.save(showSeat);
+        showSeatRepository.save(modelConverter.toStored(showSeat));
     }
 
     private void confirmSeat(ShowSeat showSeat) {
         showSeat.setStatus(ShowSeatStatus.BOOKED);
-        showSeat.setHeldBy(null);
+        showSeat.setHeldByBookingID(null);
         showSeat.setHoldExpiresAt(null);
-        showSeatRepository.save(showSeat);
+        showSeatRepository.save(modelConverter.toStored(showSeat));
     }
 
     private void releaseSeat(ShowSeat showSeat) {
         showSeat.setStatus(ShowSeatStatus.AVAILABLE);
-        showSeat.setHeldBy(null);
+        showSeat.setHeldByBookingID(null);
         showSeat.setHoldExpiresAt(null);
-        showSeatRepository.save(showSeat);
+        showSeatRepository.save(modelConverter.toStored(showSeat));
     }
 
-    private void validateSeatHeldByUser(ShowSeat showSeat, User user) {
+    private void validateSeatHeldByBooking(ShowSeat showSeat, Booking booking) {
         if (showSeat.getStatus() != ShowSeatStatus.HELD
-                || showSeat.getHeldBy() == null
-                || !Objects.equals(showSeat.getHeldBy().getId(), user.getId())) {
-            throw new SeatUnavailableException("Seat hold is invalid or owned by another user.");
+                || showSeat.getHeldByBookingID() == null
+                || !Objects.equals(showSeat.getHeldByBookingID(), booking.getBookingID())) {
+            throw new MovieTicketManagementException(
+                    ErrorCode.SEAT_HOLD_INVALID,
+                    "Seat hold is invalid or does not belong to this booking.");
         }
 
         if (showSeat.getHoldExpiresAt() != null && showSeat.getHoldExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new HoldExpiredException("Seat hold has expired. Please select seats again.");
+            throw new MovieTicketManagementException(
+                    ErrorCode.HOLD_EXPIRED, "Seat hold has expired. Please select seats again.");
         }
     }
 
     private void validateBookingOwnership(Booking booking, User user) {
-        if (!Objects.equals(booking.getUser().getId(), user.getId())) {
-            throw new BookingValidationException("You are not authorized to access this booking.");
+        if (!Objects.equals(booking.getUser().getUserID(), user.getUserID())) {
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR, "You are not authorized to access this booking.");
         }
     }
 
     private void validatePendingBooking(Booking booking) {
         if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
-            throw new BookingValidationException("Booking is not in a pending payment state.");
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR, "Booking is not in a pending payment state.");
         }
     }
 
-    private void validateHoldNotExpired(Booking booking) {
-        if (booking.getHoldExpiresAt() != null && booking.getHoldExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new HoldExpiredException("Booking hold has expired. Please select seats again.");
+    private void validatePaymentCompletedBooking(Booking booking) {
+        if (booking.getStatus() != BookingStatus.PAYMENT_COMPLETED) {
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR, "Booking is not in a payment completed state.");
         }
     }
 
-    private Show validateShowExists(Long showId) {
-        return showRepository.findById(showId)
-                .orElseThrow(() -> new ResourceNotFoundException("Show not found: " + showId));
+    private Show validateShowExists(String showID) {
+        return showRepository.findById(showID)
+                .map(modelConverter::toModelWithTheaterAndCity)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Show not found: " + showID));
     }
 
     private String formatSeatLabel(ShowSeat showSeat) {

@@ -1,18 +1,20 @@
 package com.movieticketbooking.service;
 
-import com.movieticketbooking.domain.entity.City;
-import com.movieticketbooking.domain.entity.DiscountCode;
-import com.movieticketbooking.domain.entity.PricingTier;
-import com.movieticketbooking.domain.entity.RefundPolicy;
-import com.movieticketbooking.domain.entity.Seat;
-import com.movieticketbooking.domain.entity.SeatLayout;
-import com.movieticketbooking.domain.entity.Show;
-import com.movieticketbooking.domain.entity.ShowSeat;
-import com.movieticketbooking.domain.entity.Theater;
+import com.movieticketbooking.converter.ModelConverter;
 import com.movieticketbooking.domain.enums.SeatTier;
 import com.movieticketbooking.domain.enums.ShowSeatStatus;
-import com.movieticketbooking.exception.BookingValidationException;
-import com.movieticketbooking.exception.ResourceNotFoundException;
+import com.movieticketbooking.domain.model.City;
+import com.movieticketbooking.domain.model.DiscountCode;
+import com.movieticketbooking.domain.model.PricingTier;
+import com.movieticketbooking.domain.enums.RefundType;
+import com.movieticketbooking.domain.model.ExpiryByTimeRefundPolicy;
+import com.movieticketbooking.domain.model.Seat;
+import com.movieticketbooking.domain.model.SeatLayout;
+import com.movieticketbooking.domain.model.Show;
+import com.movieticketbooking.domain.model.ShowSeat;
+import com.movieticketbooking.domain.model.Theater;
+import com.movieticketbooking.exception.ErrorCode;
+import com.movieticketbooking.exception.MovieTicketManagementException;
 import com.movieticketbooking.repository.CityRepository;
 import com.movieticketbooking.repository.DiscountCodeRepository;
 import com.movieticketbooking.repository.PricingTierRepository;
@@ -22,6 +24,7 @@ import com.movieticketbooking.repository.SeatRepository;
 import com.movieticketbooking.repository.ShowRepository;
 import com.movieticketbooking.repository.ShowSeatRepository;
 import com.movieticketbooking.repository.TheaterRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +36,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 @Service
+@Slf4j
 public class AdminCatalogService {
 
     private final CityRepository cityRepository;
@@ -44,6 +48,8 @@ public class AdminCatalogService {
     private final PricingTierRepository pricingTierRepository;
     private final RefundPolicyRepository refundPolicyRepository;
     private final DiscountCodeRepository discountCodeRepository;
+    private final ModelConverter modelConverter;
+    private final IDGeneratorService idGeneratorService;
 
     public AdminCatalogService(CityRepository cityRepository,
                                TheaterRepository theaterRepository,
@@ -53,7 +59,9 @@ public class AdminCatalogService {
                                ShowSeatRepository showSeatRepository,
                                PricingTierRepository pricingTierRepository,
                                RefundPolicyRepository refundPolicyRepository,
-                               DiscountCodeRepository discountCodeRepository) {
+                               DiscountCodeRepository discountCodeRepository,
+                               ModelConverter modelConverter,
+                               IDGeneratorService idGeneratorService) {
         this.cityRepository = cityRepository;
         this.theaterRepository = theaterRepository;
         this.showRepository = showRepository;
@@ -63,135 +71,240 @@ public class AdminCatalogService {
         this.pricingTierRepository = pricingTierRepository;
         this.refundPolicyRepository = refundPolicyRepository;
         this.discountCodeRepository = discountCodeRepository;
+        this.modelConverter = modelConverter;
+        this.idGeneratorService = idGeneratorService;
     }
 
     @Transactional
     public City createCity(String name) {
-        City city = new City();
-        city.setName(name);
-        return cityRepository.save(city);
+        City city = City.builder().name(name).build();
+        if (city.getCityID() == null || city.getCityID().isBlank()) {
+            city.setCityID(idGeneratorService.createID());
+        }
+        return modelConverter.toModel(cityRepository.save(modelConverter.toStored(city)));
     }
 
     @Transactional(readOnly = true)
     public List<City> getAllCities() {
-        return cityRepository.findAll();
+        return modelConverter.toCityModels(cityRepository.findAll());
     }
 
     @Transactional
-    public Theater createTheater(Long cityId, String name) {
-        City city = cityRepository.findById(cityId)
-                .orElseThrow(() -> new ResourceNotFoundException("City not found: " + cityId));
+    public Theater createTheater(String cityID, String name) {
+        City city = cityRepository.findById(cityID)
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "City not found: " + cityID));
 
-        Theater theater = new Theater();
-        theater.setCity(city);
-        theater.setName(name);
-        return theaterRepository.save(theater);
+        Theater theater = Theater.builder().city(city).name(name).build();
+        if (theater.getTheaterID() == null || theater.getTheaterID().isBlank()) {
+            theater.setTheaterID(idGeneratorService.createID());
+        }
+        return modelConverter.toModelWithCity(theaterRepository.save(modelConverter.toStored(theater)));
     }
 
     @Transactional(readOnly = true)
-    public List<Theater> getTheatersByCity(Long cityId) {
-        return theaterRepository.findByCityId(cityId);
+    public List<Theater> getTheatersByCity(String cityID) {
+        return modelConverter.toTheaterModels(theaterRepository.findByCity_CityID(cityID));
     }
 
     @Transactional
-    public Show createShow(Long theaterId, String movieTitle, LocalDateTime startTime, java.math.BigDecimal basePrice) {
-        Theater theater = theaterRepository.findById(theaterId)
-                .orElseThrow(() -> new ResourceNotFoundException("Theater not found: " + theaterId));
+    public Show createShow(String theaterID, String movieTitle, LocalDateTime startTime, java.math.BigDecimal basePrice) {
+        Theater theater = theaterRepository.findById(theaterID)
+                .map(modelConverter::toModelWithCity)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Theater not found: " + theaterID));
 
-        Show show = new Show();
-        show.setTheater(theater);
-        show.setMovieTitle(movieTitle);
-        show.setStartTime(startTime);
-        show.setBasePrice(basePrice);
-        Show savedShow = showRepository.save(show);
+        Show show = Show.builder()
+                .theater(theater)
+                .movieTitle(movieTitle)
+                .startTime(startTime)
+                .basePrice(basePrice)
+                .build();
+        if (show.getShowID() == null || show.getShowID().isBlank()) {
+            show.setShowID(idGeneratorService.createID());
+        }
 
-        initializeShowSeats(savedShow, theater.getId());
+        Show savedShow = modelConverter.toModelWithTheaterAndCity(showRepository.save(modelConverter.toStored(show)));
+        initializeShowSeats(savedShow, theater.getTheaterID());
         return savedShow;
     }
 
     @Transactional
-    public SeatLayout createSeatLayout(Long theaterId, String name, int totalRows, int seatsPerRow) {
-        Theater theater = theaterRepository.findById(theaterId)
-                .orElseThrow(() -> new ResourceNotFoundException("Theater not found: " + theaterId));
+    public SeatLayout createSeatLayout(String theaterID, String name, int totalRows, int seatsPerRow) {
+        Theater theater = theaterRepository.findById(theaterID)
+                .map(modelConverter::toModelWithCity)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Theater not found: " + theaterID));
 
         if (totalRows <= 0 || seatsPerRow <= 0) {
-            throw new BookingValidationException("Seat layout dimensions must be positive.");
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR, "Seat layout dimensions must be positive.");
         }
 
-        SeatLayout layout = new SeatLayout();
-        layout.setTheater(theater);
-        layout.setName(name);
-        layout.setTotalRows(totalRows);
-        layout.setSeatsPerRow(seatsPerRow);
-        SeatLayout savedLayout = seatLayoutRepository.save(layout);
+        SeatLayout layout = SeatLayout.builder()
+                .theater(theater)
+                .name(name)
+                .totalRows(totalRows)
+                .seatsPerRow(seatsPerRow)
+                .build();
+        if (layout.getSeatLayoutID() == null || layout.getSeatLayoutID().isBlank()) {
+            layout.setSeatLayoutID(idGeneratorService.createID());
+        }
+        SeatLayout savedLayout = modelConverter.toModel(seatLayoutRepository.save(modelConverter.toStored(layout)));
 
         List<Seat> seats = new ArrayList<>();
         IntStream.range(0, totalRows).forEach(rowIndex -> {
             char rowLabel = (char) ('A' + rowIndex);
-            IntStream.rangeClosed(1, seatsPerRow).forEach(seatNumber -> {
-                Seat seat = new Seat();
-                seat.setSeatLayout(savedLayout);
-                seat.setRowLabel(String.valueOf(rowLabel));
-                seat.setSeatNumber(seatNumber);
-                seat.setTier(seatNumber > seatsPerRow - 2 ? SeatTier.PREMIUM : SeatTier.REGULAR);
-                seats.add(seat);
-            });
+            IntStream.rangeClosed(1, seatsPerRow).forEach(seatNumber -> seats.add(Seat.builder()
+                    .seatLayout(savedLayout)
+                    .rowLabel(String.valueOf(rowLabel))
+                    .seatNumber(seatNumber)
+                    .tier(seatNumber > seatsPerRow - 2 ? SeatTier.PREMIUM : SeatTier.REGULAR)
+                    .build()));
         });
-        seatRepository.saveAll(seats);
+        seats.forEach(seat -> {
+            if (seat.getSeatID() == null || seat.getSeatID().isBlank()) {
+                seat.setSeatID(idGeneratorService.createID());
+            }
+        });
+        seatRepository.saveAll(seats.stream().map(modelConverter::toStored).toList());
         return savedLayout;
     }
 
-    @Transactional
-    public PricingTier createPricingTier(Long theaterId, SeatTier tier, java.math.BigDecimal markupPercent, java.math.BigDecimal weekendMultiplier) {
-        Theater theater = theaterRepository.findById(theaterId)
-                .orElseThrow(() -> new ResourceNotFoundException("Theater not found: " + theaterId));
+    @Transactional(readOnly = true)
+    public List<Seat> showSeats(String theaterID) {
+        theaterRepository.findById(theaterID)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Theater not found: " + theaterID));
 
-        PricingTier pricingTier = new PricingTier();
-        pricingTier.setTheater(theater);
-        pricingTier.setTier(tier);
-        pricingTier.setMarkupPercent(markupPercent);
-        pricingTier.setWeekendMultiplier(weekendMultiplier);
-        return pricingTierRepository.save(pricingTier);
+        SeatLayout layout = seatLayoutRepository.findByTheater_TheaterID(theaterID)
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.SEAT_LAYOUT_NOT_FOUND, "No seat layout found for theater: " + theaterID));
+
+        return seatRepository.findBySeatLayout_SeatLayoutID(layout.getSeatLayoutID()).stream()
+                .map(modelConverter::toModel)
+                .toList();
     }
 
     @Transactional
-    public RefundPolicy createRefundPolicy(String name, int minHoursBeforeShow, java.math.BigDecimal refundPercent) {
-        RefundPolicy policy = new RefundPolicy();
-        policy.setName(name);
-        policy.setMinHoursBeforeShow(minHoursBeforeShow);
-        policy.setRefundPercent(refundPercent);
-        policy.setActive(true);
-        return refundPolicyRepository.save(policy);
+    public Seat updateSeat(String theaterID, String seatID, String seatLayoutID, String rowLabel,
+                           int seatNumber, SeatTier tier) {
+        theaterRepository.findById(theaterID)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Theater not found: " + theaterID));
+
+        SeatLayout layout = seatLayoutRepository.findByTheater_TheaterID(theaterID)
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.SEAT_LAYOUT_NOT_FOUND, "No seat layout found for theater: " + theaterID));
+
+        if (!layout.getSeatLayoutID().equals(seatLayoutID)) {
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR, "Seat layout does not belong to theater: " + theaterID);
+        }
+
+        Seat seat = seatRepository.findById(seatID)
+                .map(modelConverter::toModel)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Seat not found: " + seatID));
+
+        if (seat.getSeatLayout() == null || !layout.getSeatLayoutID().equals(seat.getSeatLayout().getSeatLayoutID())) {
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR, "Seat does not belong to theater: " + theaterID);
+        }
+
+        if (seatRepository.existsBySeatLayout_SeatLayoutIDAndRowLabelAndSeatNumberAndSeatIDNot(
+                layout.getSeatLayoutID(), rowLabel, seatNumber, seatID)) {
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR,
+                    "Seat already exists at row " + rowLabel + " number " + seatNumber);
+        }
+
+        seat.setRowLabel(rowLabel);
+        seat.setSeatNumber(seatNumber);
+        seat.setTier(tier);
+        seat.setSeatLayout(layout);
+
+        return modelConverter.toModel(seatRepository.save(modelConverter.toStored(seat)));
+    }
+
+    @Transactional
+    public PricingTier createPricingTier(String theaterID, SeatTier tier, java.math.BigDecimal markupPercent,
+                                         java.math.BigDecimal weekendMultiplier) {
+        Theater theater = theaterRepository.findById(theaterID)
+                .map(modelConverter::toModelWithCity)
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.NOT_FOUND, "Theater not found: " + theaterID));
+
+        PricingTier pricingTier = PricingTier.builder()
+                .theater(theater)
+                .tier(tier)
+                .markupPercent(markupPercent)
+                .weekendMultiplier(weekendMultiplier)
+                .build();
+        if (pricingTier.getPricingTierID() == null || pricingTier.getPricingTierID().isBlank()) {
+            pricingTier.setPricingTierID(idGeneratorService.createID());
+        }
+        return modelConverter.toModel(pricingTierRepository.save(modelConverter.toStored(pricingTier)));
+    }
+
+    @Transactional
+    public ExpiryByTimeRefundPolicy createRefundPolicy(String name, int minHoursBeforeShow,
+                                                       java.math.BigDecimal refundPercentage) {
+        ExpiryByTimeRefundPolicy policy = ExpiryByTimeRefundPolicy.builder()
+                .name(name)
+                .minHoursBeforeShow(minHoursBeforeShow)
+                .refundPercentage(refundPercentage)
+                .refundType(RefundType.EXPIRY_BY_TIME)
+                .active(true)
+                .build();
+        if (policy.getRefundPolicyID() == null || policy.getRefundPolicyID().isBlank()) {
+            policy.setRefundPolicyID(idGeneratorService.createID());
+        }
+        return (ExpiryByTimeRefundPolicy) modelConverter.toModel(
+                refundPolicyRepository.save(modelConverter.toStored(policy)));
     }
 
     @Transactional
     public DiscountCode createDiscountCode(DiscountCode discountCode) {
-        return discountCodeRepository.save(discountCode);
+        if (discountCode.getDiscountCodeID() == null || discountCode.getDiscountCodeID().isBlank()) {
+            discountCode.setDiscountCodeID(idGeneratorService.createID());
+        }
+        return modelConverter.toModel(discountCodeRepository.save(modelConverter.toStored(discountCode)));
     }
 
     @Transactional(readOnly = true)
-    public List<Show> browseShows(Long cityId, LocalDate date) {
+    public List<Show> browseShows(String cityID, LocalDate date) {
         LocalDateTime startOfDay = date.atStartOfDay();
         LocalDateTime endOfDay = date.atTime(LocalTime.MAX);
-        return showRepository.findByCityAndDate(cityId, startOfDay, endOfDay);
+        return modelConverter.toShowModels(showRepository.findByCityAndDate(cityID, startOfDay, endOfDay));
     }
 
-    private void initializeShowSeats(Show show, Long theaterId) {
-        List<SeatLayout> layouts = seatLayoutRepository.findByTheaterId(theaterId);
-        if (layouts.isEmpty()) {
-            throw new BookingValidationException("Theater has no seat layout configured.");
-        }
+    private void initializeShowSeats(Show show, String theaterID) {
+        SeatLayout layout = seatLayoutRepository.findByTheater_TheaterID(theaterID).map(modelConverter::toModel).orElseThrow(() -> {
+            String errorMsg = "No seat layout found for theaterId: {}" + theaterID;
+            log.error(errorMsg);
+            return new MovieTicketManagementException(ErrorCode.SEAT_LAYOUT_NOT_FOUND, errorMsg);
+        });
+        List<Seat> seats = seatRepository.findBySeatLayout_SeatLayoutID(layout.getSeatLayoutID()).stream()
+                .map(modelConverter::toModel)
+                .toList();
 
-        SeatLayout layout = layouts.get(0);
-        List<Seat> seats = seatRepository.findBySeatLayoutId(layout.getId());
-        List<ShowSeat> showSeats = seats.stream().map(seat -> {
-            ShowSeat showSeat = new ShowSeat();
-            showSeat.setShow(show);
-            showSeat.setSeat(seat);
-            showSeat.setStatus(ShowSeatStatus.AVAILABLE);
-            return showSeat;
-        }).toList();
+        List<ShowSeat> showSeats = seats.stream()
+                .map(seat -> ShowSeat.builder()
+                        .show(show)
+                        .seat(seat)
+                        .status(ShowSeatStatus.AVAILABLE)
+                        .build())
+                .toList();
 
-        showSeatRepository.saveAll(showSeats);
+        showSeats.forEach(showSeat -> {
+            if (showSeat.getShowSeatID() == null || showSeat.getShowSeatID().isBlank()) {
+                showSeat.setShowSeatID(idGeneratorService.createID());
+            }
+        });
+        showSeatRepository.saveAll(showSeats.stream().map(modelConverter::toStored).toList());
     }
 }

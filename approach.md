@@ -30,6 +30,8 @@ Time-Bound Holds: Implement a scheduled task (@Scheduled) to periodically sweep 
 
 Pricing Engine: Implement a service that calculates the final price dynamically based on base price, seat tier markups, temporal adjustments, and active discount codes.
 
+Refund Engine: Implement a service that implements visitor pattern based on Refund Type to figure out all possible refunds and apply the highest refund. Refund entity will be stored in a Single table and discriminator column from Base class would be 'refund_type'.
+
 Async Notifications: Implement Spring Application Events (@Async) to decouple the notification system. The booking flow must publish an event upon success, allowing a separate listener to simulate sending confirmation emails without blocking the HTTP response.
 
 Security & RBAC: Do NOT use JWT or token-based authentication. Implement Spring Security using HTTP Basic Authentication. Create a custom UserDetailsService that fetches the user and their role (ADMIN or CUSTOMER) directly from the H2 database to populate the GrantedAuthorities. Secure the endpoints using @PreAuthorize annotations.

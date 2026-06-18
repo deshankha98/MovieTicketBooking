@@ -1,11 +1,11 @@
 package com.movieticketbooking.repository;
 
-import com.movieticketbooking.domain.entity.City;
+import com.movieticketbooking.domain.entity.StoredCity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
 
-public interface CityRepository extends JpaRepository<City, Long> {
+public interface CityRepository extends JpaRepository<StoredCity, String> {
 
-    Optional<City> findByNameIgnoreCase(String name);
+    Optional<StoredCity> findByNameIgnoreCase(String name);
 }

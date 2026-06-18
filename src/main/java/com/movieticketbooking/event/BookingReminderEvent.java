@@ -8,14 +8,14 @@ import java.time.LocalDateTime;
 @Getter
 public class BookingReminderEvent extends ApplicationEvent {
 
-    private final Long bookingId;
+    private final String bookingID;
     private final String userEmail;
     private final String movieTitle;
     private final LocalDateTime showStartTime;
 
-    public BookingReminderEvent(Object source, Long bookingId, String userEmail, String movieTitle, LocalDateTime showStartTime) {
+    public BookingReminderEvent(Object source, String bookingID, String userEmail, String movieTitle, LocalDateTime showStartTime) {
         super(source);
-        this.bookingId = bookingId;
+        this.bookingID = bookingID;
         this.userEmail = userEmail;
         this.movieTitle = movieTitle;
         this.showStartTime = showStartTime;

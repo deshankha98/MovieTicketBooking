@@ -30,16 +30,16 @@ public class ShowController {
     // In ideal cases we could have had a paginated response but keeping List in this scenario
     @GetMapping
     public List<DtoMapper.ShowResponse> browseShows(
-            @RequestParam Long cityId,
+            @RequestParam String cityID,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return adminCatalogService.browseShows(cityId, date).stream()
+        return adminCatalogService.browseShows(cityID, date).stream()
                 .map(DtoMapper::toShowResponse)
                 .toList();
     }
 
-    @GetMapping("/{showId}/seats")
-    public List<DtoMapper.ShowSeatResponse> getSeatMap(@PathVariable Long showId) {
-        return bookingService.getShowSeatMap(showId).stream()
+    @GetMapping("/{showID}/seats")
+    public List<DtoMapper.ShowSeatResponse> getSeatMap(@PathVariable String showID) {
+        return bookingService.getShowSeatMap(showID).stream()
                 .map(DtoMapper::toShowSeatResponse)
                 .toList();
     }

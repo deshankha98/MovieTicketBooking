@@ -1,28 +1,28 @@
 package com.movieticketbooking.service.pricing;
 
-import com.movieticketbooking.domain.entity.DiscountCode;
-import com.movieticketbooking.domain.entity.PricingTier;
-import com.movieticketbooking.domain.entity.Seat;
-import com.movieticketbooking.domain.entity.Show;
+import com.movieticketbooking.converter.ModelConverter;
+import com.movieticketbooking.domain.entity.StoredDiscountCode;
+import com.movieticketbooking.domain.entity.StoredPricingTier;
 import com.movieticketbooking.domain.enums.DiscountType;
 import com.movieticketbooking.domain.enums.SeatTier;
-import com.movieticketbooking.exception.InvalidDiscountCodeException;
+import com.movieticketbooking.domain.model.DiscountCode;
+import com.movieticketbooking.domain.model.Seat;
+import com.movieticketbooking.domain.model.Show;
+import com.movieticketbooking.exception.ErrorCode;
+import com.movieticketbooking.exception.MovieTicketManagementException;
 import com.movieticketbooking.repository.DiscountCodeRepository;
 import com.movieticketbooking.repository.PricingTierRepository;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static java.math.RoundingMode.HALF_UP;
-
 @Component
-@RequiredArgsConstructor
 public class PricingService {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
@@ -31,6 +31,15 @@ public class PricingService {
 
     private final PricingTierRepository pricingTierRepository;
     private final DiscountCodeRepository discountCodeRepository;
+    private final ModelConverter modelConverter;
+
+    public PricingService(PricingTierRepository pricingTierRepository,
+                          DiscountCodeRepository discountCodeRepository,
+                          ModelConverter modelConverter) {
+        this.pricingTierRepository = pricingTierRepository;
+        this.discountCodeRepository = discountCodeRepository;
+        this.modelConverter = modelConverter;
+    }
 
     public PriceBreakdown calculatePrice(Show show, List<Seat> seats, String discountCodeValue) {
         BigDecimal subtotal = seats.stream()
@@ -39,7 +48,7 @@ public class PricingService {
 
         DiscountCode discountCode = resolveDiscountCode(discountCodeValue);
         BigDecimal discountAmount = calculateDiscount(subtotal, discountCode);
-        BigDecimal total = subtotal.subtract(discountAmount).max(BigDecimal.ZERO).setScale(2, HALF_UP);
+        BigDecimal total = subtotal.subtract(discountAmount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
         return new PriceBreakdown(subtotal, discountAmount, total, discountCode);
     }
@@ -50,8 +59,8 @@ public class PricingService {
 
     private BigDecimal calculateSeatPrice(Show show, Seat seat) {
         BigDecimal basePrice = show.getBasePrice();
-        PricingTier tierConfig = pricingTierRepository
-                .findByTheaterIdAndTier(show.getTheater().getId(), seat.getTier())
+        StoredPricingTier tierConfig = pricingTierRepository
+                .findByTheater_TheaterIDAndTier(show.getTheater().getTheaterID(), seat.getTier())
                 .orElse(null);
 
         BigDecimal markupPercent = tierConfig != null ? tierConfig.getMarkupPercent()
@@ -59,13 +68,13 @@ public class PricingService {
         BigDecimal weekendMultiplier = tierConfig != null ? tierConfig.getWeekendMultiplier()
                 : DEFAULT_WEEKEND_MULTIPLIER;
 
-        BigDecimal tierPrice = basePrice.add(basePrice.multiply(markupPercent).divide(HUNDRED, 4, HALF_UP));
+        BigDecimal tierPrice = basePrice.add(basePrice.multiply(markupPercent).divide(HUNDRED, 4, RoundingMode.HALF_UP));
 
         if (isWeekend(show.getStartTime())) {
-            tierPrice = tierPrice.multiply(weekendMultiplier).setScale(2, HALF_UP);
+            tierPrice = tierPrice.multiply(weekendMultiplier).setScale(2, RoundingMode.HALF_UP);
         }
 
-        return tierPrice.setScale(2, HALF_UP);
+        return tierPrice.setScale(2, RoundingMode.HALF_UP);
     }
 
     private boolean isWeekend(LocalDateTime startTime) {
@@ -78,15 +87,18 @@ public class PricingService {
             return null;
         }
 
-        DiscountCode discountCode = discountCodeRepository.findByCodeIgnoreCase(discountCodeValue.trim())
-                .orElseThrow(() -> new InvalidDiscountCodeException("Discount code not found: " + discountCodeValue));
+        StoredDiscountCode storedDiscountCode = discountCodeRepository.findByCodeIgnoreCase(discountCodeValue.trim())
+                .orElseThrow(() -> new MovieTicketManagementException(
+                        ErrorCode.INVALID_DISCOUNT, "Discount code not found: " + discountCodeValue));
 
+        DiscountCode discountCode = modelConverter.toModel(storedDiscountCode);
         LocalDateTime now = LocalDateTime.now();
         if (!discountCode.isActive()
                 || now.isBefore(discountCode.getValidFrom())
                 || now.isAfter(discountCode.getValidTo())
                 || discountCode.getCurrentUses() >= discountCode.getMaxUses()) {
-            throw new InvalidDiscountCodeException("Discount code is not valid or has expired.");
+            throw new MovieTicketManagementException(
+                    ErrorCode.INVALID_DISCOUNT, "Discount code is not valid or has expired.");
         }
 
         return discountCode;
@@ -99,10 +111,10 @@ public class PricingService {
 
         if (discountCode.getDiscountType() == DiscountType.PERCENTAGE) {
             return subtotal.multiply(discountCode.getValue())
-                    .divide(HUNDRED, 2, HALF_UP);
+                    .divide(HUNDRED, 2, RoundingMode.HALF_UP);
         }
 
-        return discountCode.getValue().min(subtotal).setScale(2, HALF_UP);
+        return discountCode.getValue().min(subtotal).setScale(2, RoundingMode.HALF_UP);
     }
 
     @Getter

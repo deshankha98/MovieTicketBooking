@@ -1,15 +1,15 @@
 package com.movieticketbooking.repository;
 
-import com.movieticketbooking.domain.entity.PricingTier;
+import com.movieticketbooking.domain.entity.StoredPricingTier;
 import com.movieticketbooking.domain.enums.SeatTier;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 import java.util.Optional;
 
-public interface PricingTierRepository extends JpaRepository<PricingTier, Long> {
+public interface PricingTierRepository extends JpaRepository<StoredPricingTier, String> {
 
-    List<PricingTier> findByTheaterId(Long theaterId);
+    List<StoredPricingTier> findByTheater_TheaterID(String theaterID);
 
-    Optional<PricingTier> findByTheaterIdAndTier(Long theaterId, SeatTier tier);
+    Optional<StoredPricingTier> findByTheater_TheaterIDAndTier(String theaterID, SeatTier tier);
 }

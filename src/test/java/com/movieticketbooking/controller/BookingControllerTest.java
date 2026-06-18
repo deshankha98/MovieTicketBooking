@@ -31,13 +31,13 @@ class BookingControllerTest {
     @Test
     @WithMockUser(roles = "CUSTOMER")
     void customerCanAccessBookingHistory() throws Exception {
-        mockMvc.perform(get("/api/bookings/me"))
+        mockMvc.perform(get("/api/bookings"))
                 .andExpect(status().isOk());
     }
 
     @Test
     void unauthenticatedRequestIsRejected() throws Exception {
-        mockMvc.perform(get("/api/bookings/me")
+        mockMvc.perform(get("/api/bookings")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized());
     }

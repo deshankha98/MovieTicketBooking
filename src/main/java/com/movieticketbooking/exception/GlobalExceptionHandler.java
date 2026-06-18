@@ -21,44 +21,22 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
         log.warn("Optimistic locking failure: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ApiErrorResponse("seat_unavailable", "One or more seats are no longer available. Please refresh and try again."));
+                .body(new ApiErrorResponse(ErrorCode.SEAT_UNAVAILABLE.getCode(),
+                        "One or more seats are no longer available. Please refresh and try again."));
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ResponseEntity<ApiErrorResponse> handleOptimisticLockGeneric(OptimisticLockingFailureException ex) {
         log.warn("Optimistic locking failure: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ApiErrorResponse("seat_unavailable", "One or more seats are no longer available. Please refresh and try again."));
+                .body(new ApiErrorResponse(ErrorCode.SEAT_UNAVAILABLE.getCode(),
+                        "One or more seats are no longer available. Please refresh and try again."));
     }
 
-    @ExceptionHandler(SeatUnavailableException.class)
-    public ResponseEntity<ApiErrorResponse> handleSeatUnavailable(SeatUnavailableException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ApiErrorResponse("seat_unavailable", ex.getMessage()));
-    }
-
-    @ExceptionHandler(HoldExpiredException.class)
-    public ResponseEntity<ApiErrorResponse> handleHoldExpired(HoldExpiredException ex) {
-        return ResponseEntity.status(HttpStatus.GONE)
-                .body(new ApiErrorResponse("hold_expired", ex.getMessage()));
-    }
-
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiErrorResponse> handleNotFound(ResourceNotFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ApiErrorResponse("not_found", ex.getMessage()));
-    }
-
-    @ExceptionHandler(InvalidDiscountCodeException.class)
-    public ResponseEntity<ApiErrorResponse> handleInvalidDiscount(InvalidDiscountCodeException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new ApiErrorResponse("invalid_discount", ex.getMessage()));
-    }
-
-    @ExceptionHandler(BookingValidationException.class)
-    public ResponseEntity<ApiErrorResponse> handleBookingValidation(BookingValidationException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new ApiErrorResponse("booking_validation_error", ex.getMessage()));
+    @ExceptionHandler(MovieTicketManagementException.class)
+    public ResponseEntity<ApiErrorResponse> handleMovieTicketManagement(MovieTicketManagementException ex) {
+        return ResponseEntity.status(ex.getErrorCode().getHttpStatus())
+                .body(new ApiErrorResponse(ex.getErrorCode().getCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

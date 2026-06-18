@@ -1,41 +1,54 @@
 package com.movieticketbooking.service;
 
-import com.movieticketbooking.domain.entity.Booking;
-import com.movieticketbooking.domain.entity.RefundPolicy;
-import com.movieticketbooking.exception.BookingValidationException;
+import com.movieticketbooking.converter.ModelConverter;
+import com.movieticketbooking.domain.enums.RefundType;
+import com.movieticketbooking.domain.model.Booking;
+import com.movieticketbooking.domain.model.Payment;
+import com.movieticketbooking.dto.request.RefundCalculatorDetails;
+import com.movieticketbooking.exception.ErrorCode;
+import com.movieticketbooking.exception.MovieTicketManagementException;
+import com.movieticketbooking.repository.PaymentRepository;
 import com.movieticketbooking.repository.RefundPolicyRepository;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.Comparator;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 @Service
 public class RefundService {
 
     private final RefundPolicyRepository refundPolicyRepository;
+    private final ModelConverter modelConverter;
+    private final PaymentRepository paymentRepository;
+    private final RefundCalculatorService refundCalculatorService;
 
-    public RefundService(RefundPolicyRepository refundPolicyRepository) {
+    public RefundService(RefundPolicyRepository refundPolicyRepository, ModelConverter modelConverter, PaymentRepository paymentRepository,
+                         RefundCalculatorService refundCalculatorService) {
         this.refundPolicyRepository = refundPolicyRepository;
+        this.modelConverter = modelConverter;
+        this.paymentRepository = paymentRepository;
+        this.refundCalculatorService = refundCalculatorService;
     }
 
     public BigDecimal calculateRefundAmount(Booking booking) {
         if (booking.getShow().getStartTime().isBefore(LocalDateTime.now())) {
-            throw new BookingValidationException("Cannot cancel a booking for a show that has already started.");
+            throw new MovieTicketManagementException(
+                    ErrorCode.BOOKING_VALIDATION_ERROR,
+                    "Cannot cancel a booking for a show that has already started.");
         }
-
-        long hoursBeforeShow = Duration.between(LocalDateTime.now(), booking.getShow().getStartTime()).toHours();
-        List<RefundPolicy> policies = refundPolicyRepository.findByActiveTrueOrderByMinHoursBeforeShowDesc();
-
-        RefundPolicy applicablePolicy = policies.stream()
-                .filter(policy -> hoursBeforeShow >= policy.getMinHoursBeforeShow())
-                .findFirst()
-                .orElseThrow(() -> new BookingValidationException("No refund policy applies for this cancellation window."));
-
-        return booking.getTotalAmount()
-                .multiply(applicablePolicy.getRefundPercent())
-                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        Payment payment = paymentRepository.findByBooking_BookingID(booking.getBookingID()).map(modelConverter::toModel).orElse(null);
+        if(payment == null) {
+            return BigDecimal.ZERO;
+        }
+        RefundCalculatorDetails refundCalculatorDetails = RefundCalculatorDetails.builder()
+                .booking(booking)
+                .payment(payment)
+                .build();
+        Optional<BigDecimal> maxRefundPossible =  Stream.of(RefundType.values()).map(refundType -> refundType.accept(refundCalculatorDetails, refundCalculatorService))
+                .max(Comparator.naturalOrder());
+        return maxRefundPossible.orElse(BigDecimal.ZERO);
     }
 }

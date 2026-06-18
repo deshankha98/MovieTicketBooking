@@ -7,7 +7,7 @@ import lombok.Setter;
 
 @Getter
 @Setter
-public class ConfirmBookingRequest {
+public class BookingPayRequest {
 
     @Size(max = 50)
     private String discountCode;

@@ -6,13 +6,13 @@ import org.springframework.context.ApplicationEvent;
 @Getter
 public class BookingConfirmedEvent extends ApplicationEvent {
 
-    private final Long bookingId;
+    private final String bookingID;
     private final String userEmail;
     private final String movieTitle;
 
-    public BookingConfirmedEvent(Object source, Long bookingId, String userEmail, String movieTitle) {
+    public BookingConfirmedEvent(Object source, String bookingID, String userEmail, String movieTitle) {
         super(source);
-        this.bookingId = bookingId;
+        this.bookingID = bookingID;
         this.userEmail = userEmail;
         this.movieTitle = movieTitle;
     }

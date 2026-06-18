@@ -1,6 +1,6 @@
 package com.movieticketbooking.repository;
 
-import com.movieticketbooking.domain.entity.Show;
+import com.movieticketbooking.domain.entity.StoredShow;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -8,28 +8,28 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.List;
 
-public interface ShowRepository extends JpaRepository<Show, Long> {
+public interface ShowRepository extends JpaRepository<StoredShow, String> {
 
     @Query("""
-            SELECT s FROM Show s
+            SELECT s FROM StoredShow s
             JOIN FETCH s.theater t
             JOIN FETCH t.city c
-            WHERE c.id = :cityId
+            WHERE c.cityID = :cityID
             AND s.startTime >= :startOfDay
             AND s.startTime < :endOfDay
             ORDER BY s.startTime
             """)
-    List<Show> findByCityAndDate(@Param("cityId") Long cityId,
-                                 @Param("startOfDay") LocalDateTime startOfDay,
-                                 @Param("endOfDay") LocalDateTime endOfDay);
+    List<StoredShow> findByCityAndDate(@Param("cityID") String cityID,
+                                       @Param("startOfDay") LocalDateTime startOfDay,
+                                       @Param("endOfDay") LocalDateTime endOfDay);
 
     @Query("""
-            SELECT s FROM Show s
+            SELECT s FROM StoredShow s
             JOIN FETCH s.theater t
             WHERE s.startTime >= :from
             AND s.startTime <= :to
             ORDER BY s.startTime
             """)
-    List<Show> findShowsStartingBetween(@Param("from") LocalDateTime from,
-                                         @Param("to") LocalDateTime to);
+    List<StoredShow> findShowsStartingBetween(@Param("from") LocalDateTime from,
+                                              @Param("to") LocalDateTime to);
 }

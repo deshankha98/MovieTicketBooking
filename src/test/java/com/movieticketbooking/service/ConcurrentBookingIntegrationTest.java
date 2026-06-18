@@ -1,8 +1,9 @@
 package com.movieticketbooking.service;
 
-import com.movieticketbooking.domain.entity.User;
+import com.movieticketbooking.converter.ModelConverter;
 import com.movieticketbooking.domain.enums.Role;
-import com.movieticketbooking.exception.SeatUnavailableException;
+import com.movieticketbooking.domain.model.User;
+import com.movieticketbooking.exception.MovieTicketManagementException;
 import com.movieticketbooking.repository.CityRepository;
 import com.movieticketbooking.repository.DiscountCodeRepository;
 import com.movieticketbooking.repository.PricingTierRepository;
@@ -47,6 +48,9 @@ class ConcurrentBookingIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private ModelConverter modelConverter;
+
+    @Autowired
     private CityRepository cityRepository;
 
     @Autowired
@@ -77,12 +81,12 @@ class ConcurrentBookingIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        TestDataFactory.createUser(userRepository, passwordEncoder, "customerA", Role.CUSTOMER);
-        TestDataFactory.createUser(userRepository, passwordEncoder, "customerB", Role.CUSTOMER);
+        TestDataFactory.createUser(userRepository, passwordEncoder, modelConverter, "customerA", Role.CUSTOMER);
+        TestDataFactory.createUser(userRepository, passwordEncoder, modelConverter, "customerB", Role.CUSTOMER);
         catalog = TestDataFactory.seedCatalog(
                 cityRepository, theaterRepository, seatLayoutRepository, seatRepository,
                 showRepository, showSeatRepository, pricingTierRepository,
-                refundPolicyRepository, discountCodeRepository
+                refundPolicyRepository, discountCodeRepository, modelConverter
         );
     }
 
@@ -93,15 +97,15 @@ class ConcurrentBookingIntegrationTest {
         CountDownLatch doneLatch = new CountDownLatch(2);
         AtomicInteger successCount = new AtomicInteger();
         AtomicInteger conflictCount = new AtomicInteger();
-
         AtomicInteger taskIndex = new AtomicInteger(0);
 
         Runnable holdTask = () -> {
             int index = taskIndex.getAndIncrement();
             try {
-                startLatch.await();
                 String username = index == 0 ? "customerA" : "customerB";
-                User user = userRepository.findByUsername(username).orElseThrow();
+                User user = userRepository.findByUsername(username)
+                        .map(modelConverter::toModel)
+                        .orElseThrow();
                 SecurityContextHolder.getContext().setAuthentication(
                         new UsernamePasswordAuthenticationToken(
                                 user.getUsername(),
@@ -109,9 +113,11 @@ class ConcurrentBookingIntegrationTest {
                                 List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
                         )
                 );
-                bookingService.holdSeats(catalog.show().getId(), List.of(catalog.firstShowSeat().getId()));
+                startLatch.await();
+                bookingService.holdSeats(catalog.show().getShowID(), List.of(catalog.firstShowSeat().getShowSeatID()));
                 successCount.incrementAndGet();
-            } catch (SeatUnavailableException | ObjectOptimisticLockingFailureException ex) {
+            } catch (MovieTicketManagementException | ObjectOptimisticLockingFailureException
+                     | org.springframework.dao.DataIntegrityViolationException ex) {
                 conflictCount.incrementAndGet();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

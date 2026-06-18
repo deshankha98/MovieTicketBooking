@@ -12,7 +12,8 @@ A Spring Boot 3 monolithic REST API for movie ticket booking with seat-level opt
 ## Assumptions
 
 - **Payment is simulated** — no external payment gateway; successful confirmation records a `SUCCESS` payment.
-- **Single monolith, single H2 database** — no distributed locks or microservices.
+- **Single Auditorium within a single Theater** each theater is assumed to have a single room.
+- **Single monolith, single H2 database** — no distributed locks or microservices. Incase of multiple shards we could have sharded StoredSeat and StoredShowSeat on theaterId allowing same concurrency control
 - **Hold duration** defaults to 10 minutes; scheduler sweeps every 30 seconds.
 - **Multi-seat holds are all-or-nothing** — if any seat fails OCC, the transaction rolls back.
 - **Weekend pricing** applies when the show starts on Saturday or Sunday.
@@ -74,5 +75,9 @@ mvn test
 `ShowSeat` uses JPA `@Version` for optimistic locking. Concurrent hold attempts on the same seat result in `409 Conflict` (`seat_unavailable`). A scheduled task releases expired holds automatically.
 
 ## Architecture
+Layered design: **Controller → Service → Repository**. DTOs isolate API contracts from JPA entities, services use domain models and repositories use domain entities. 
+Booking confirmation publishes async `BookingConfirmedEvent` for non-blocking notifications.
 
-Layered design: **Controller → Service → Repository**. DTOs isolate API contracts from JPA entities. Booking confirmation publishes async `BookingConfirmedEvent` for non-blocking notifications.
+## Configurable Refund Policies
+Refund policies are stored in a single table using discriminator column 'refund_type' 
+Refund strategy is applied based on refund type and the refund type with highest refund is selected.

@@ -1,6 +1,6 @@
 package com.movieticketbooking.repository;
 
-import com.movieticketbooking.domain.entity.Booking;
+import com.movieticketbooking.domain.entity.StoredBooking;
 import com.movieticketbooking.domain.enums.BookingStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,12 +10,14 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-public interface BookingRepository extends JpaRepository<Booking, Long> {
+public interface BookingRepository extends JpaRepository<StoredBooking, String> {
 
     @EntityGraph(attributePaths = {"show", "show.theater", "show.theater.city", "bookingSeats", "bookingSeats.showSeat", "bookingSeats.showSeat.seat"})
-    List<Booking> findByUserIdOrderByCreatedAtDesc(Long userId);
+    List<StoredBooking> findByUser_UserIDOrderByCreatedAtDesc(String userID);
 
-    @EntityGraph(attributePaths = {"show", "show.theater", "bookingSeats", "bookingSeats.showSeat", "bookingSeats.showSeat.seat", "user"})
-    @Query("SELECT b FROM Booking b WHERE b.id = :id")
-    Optional<Booking> findDetailedById(@Param("id") Long id);
+    @EntityGraph(attributePaths = {"user", "show", "show.theater", "show.theater.city", "discountCode"})
+    @Query("SELECT b FROM StoredBooking b WHERE b.bookingID = :bookingID")
+    Optional<StoredBooking> findDetailedById(@Param("bookingID") String bookingID);
+
+    List<StoredBooking> findByShow_ShowIDAndStatus(String showID, BookingStatus status);
 }

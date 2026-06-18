@@ -11,7 +11,7 @@ import lombok.Setter;
 public class CreateTheaterRequest {
 
     @NotNull
-    private Long cityId;
+    private String cityID;
 
     @NotBlank
     @Size(max = 150)

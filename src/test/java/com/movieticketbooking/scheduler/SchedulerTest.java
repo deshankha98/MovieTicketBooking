@@ -1,9 +1,10 @@
 package com.movieticketbooking.scheduler;
 
-import com.movieticketbooking.domain.entity.ShowSeat;
-import com.movieticketbooking.domain.entity.User;
+import com.movieticketbooking.converter.ModelConverter;
 import com.movieticketbooking.domain.enums.Role;
 import com.movieticketbooking.domain.enums.ShowSeatStatus;
+import com.movieticketbooking.domain.model.ShowSeat;
+import com.movieticketbooking.domain.model.User;
 import com.movieticketbooking.repository.CityRepository;
 import com.movieticketbooking.repository.DiscountCodeRepository;
 import com.movieticketbooking.repository.PricingTierRepository;
@@ -30,10 +31,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
-class HoldExpirySchedulerTest {
+class SchedulerTest {
 
     @Autowired
-    private HoldExpiryScheduler holdExpiryScheduler;
+    private Scheduler scheduler;
 
     @Autowired
     private ShowSeatRepository showSeatRepository;
@@ -43,6 +44,9 @@ class HoldExpirySchedulerTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private ModelConverter modelConverter;
 
     @Autowired
     private CityRepository cityRepository;
@@ -73,26 +77,32 @@ class HoldExpirySchedulerTest {
 
     @BeforeEach
     void setUp() {
-        customer = TestDataFactory.createUser(userRepository, passwordEncoder, "hold-user", Role.CUSTOMER);
+        customer = TestDataFactory.createUser(userRepository, passwordEncoder, modelConverter, "hold-user", Role.CUSTOMER);
         var catalog = TestDataFactory.seedCatalog(
                 cityRepository, theaterRepository, seatLayoutRepository, seatRepository,
                 showRepository, showSeatRepository, pricingTierRepository,
-                refundPolicyRepository, discountCodeRepository
+                refundPolicyRepository, discountCodeRepository, modelConverter
         );
-        showSeat = catalog.firstShowSeat();
-        showSeat.setStatus(ShowSeatStatus.HELD);
-        showSeat.setHeldBy(customer);
-        showSeat.setHoldExpiresAt(LocalDateTime.now().minusMinutes(1));
-        showSeatRepository.saveAndFlush(showSeat);
+        showSeat = ShowSeat.builder()
+                .showSeatID(catalog.firstShowSeat().getShowSeatID())
+                .show(catalog.show())
+                .seat(catalog.firstShowSeat().getSeat())
+                .status(ShowSeatStatus.HELD)
+                .heldByBookingID("test-booking-id")
+                .holdExpiresAt(LocalDateTime.now().minusMinutes(1))
+                .version(catalog.firstShowSeat().getVersion())
+                .build();
+        showSeatRepository.saveAndFlush(modelConverter.toStored(showSeat));
     }
 
     @Test
     void releasesExpiredHolds() {
-        holdExpiryScheduler.releaseExpiredHolds();
+        scheduler.releaseExpiredHolds();
 
-        ShowSeat updated = showSeatRepository.findById(showSeat.getId()).orElseThrow();
+        ShowSeat updated = modelConverter.toModelWithSeat(
+                showSeatRepository.findById(showSeat.getShowSeatID()).orElseThrow());
         assertThat(updated.getStatus()).isEqualTo(ShowSeatStatus.AVAILABLE);
-        assertThat(updated.getHeldBy()).isNull();
+        assertThat(updated.getHeldByBookingID()).isNull();
         assertThat(updated.getHoldExpiresAt()).isNull();
     }
 }

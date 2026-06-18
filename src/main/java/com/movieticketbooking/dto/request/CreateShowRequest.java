@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 public class CreateShowRequest {
 
     @NotNull
-    private Long theaterId;
+    private String theaterID;
 
     @NotBlank
     @Size(max = 200)
